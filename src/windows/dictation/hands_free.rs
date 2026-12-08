@@ -47,6 +47,9 @@ pub(super) struct Host<'a> {
 pub(super) struct Session {
     endpoint: Endpoint,
     commands: Receiver<Command>,
+    // Held so its Drop unregisters the hotkeys and joins the thread. Nothing
+    // else reads it.
+    #[allow(dead_code)]
     hotkeys: HotkeyThread,
     enabled: bool,
     armed: bool,
