@@ -117,6 +117,7 @@ impl Feature {
             Self::AirPodsDirectCapture => "AirPods direct microphone",
             Self::AirpodsStereo => "Keep AirPods in stereo",
             Self::MeetingLifecycleEvents => "Meeting events for other apps",
+            Self::HandsFree => "Hands-free",
         }
     }
 
@@ -442,6 +443,9 @@ impl Feature {
             }
             Self::MeetingLifecycleEvents => {
                 "Let apps on this computer see which meeting Hex is recording and when it starts, stops, or fails"
+            }
+            Self::HandsFree => {
+                "Leave the microphone open. After the wake word, Hex pastes the phrase and can press Enter."
             }
         }
     }

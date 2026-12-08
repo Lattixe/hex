@@ -435,6 +435,17 @@ pub struct LabsSettings {
     /// field returns to its default.
     #[serde(deserialize_with = "deserialize_phrase")]
     pub stop_phrase_text: String,
+    /// Leave the microphone open on Windows. Ctrl+Shift+H arms it; Esc or the
+    /// chord disarms it. Off, dictation stays push-to-talk.
+    pub hands_free: bool,
+    /// The words that must lead a hands-free phrase. Empty hears every
+    /// utterance. Longer than 40 characters is cut to 40 when it is read.
+    pub hands_free_wake_word: String,
+    /// Press Enter after a hands-free paste.
+    pub hands_free_press_enter: bool,
+    /// How long the microphone must stay quiet, in milliseconds, before the
+    /// phrase is transcribed. Values outside 200..=3000 are clamped when read.
+    pub hands_free_silence_ms: u32,
     /// Once a dictation has recorded for 10 seconds, its cancel shortcut asks
     /// for a second press before it throws the recording away (#2837).
     pub confirm_long_cancels: bool,
@@ -679,6 +690,10 @@ impl Default for LabsSettings {
             dictation_style_choice: DictationStyle::Polished,
             stop_phrase: false,
             stop_phrase_text: crate::dictation::stop_phrase::DEFAULT_PHRASE.to_owned(),
+            hands_free: false,
+            hands_free_wake_word: crate::dictation::hands_free::DEFAULT_WAKE_WORD.to_owned(),
+            hands_free_press_enter: crate::dictation::hands_free::DEFAULT_PRESS_ENTER,
+            hands_free_silence_ms: crate::dictation::hands_free::DEFAULT_SILENCE_MS,
             confirm_long_cancels: false,
             signature: false,
             signature_text: crate::dictation::signature::DEFAULT_TEXT.to_owned(),

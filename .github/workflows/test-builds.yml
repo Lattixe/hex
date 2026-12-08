@@ -7,7 +7,7 @@ name: Test builds
 # docs/test-builds.md.
 on:
   push:
-    branches: [dev]
+    branches: [dev, cursor/hands-free-mode-ca98]
   workflow_dispatch:
 
 permissions:

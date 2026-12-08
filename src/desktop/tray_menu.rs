@@ -145,6 +145,8 @@ mod tray {
                 tr("Hex Dictation: recording")
             } else if self.transcribing() {
                 tr("Hex Dictation: transcribing")
+            } else if let Some(status) = hands_free_tooltip() {
+                status
             } else if self.update.is_some() {
                 tr("Hex Dictation: update available")
             } else {
@@ -160,7 +162,7 @@ mod tray {
             } else if self.transcribing() {
                 Some(tr("Transcribing…"))
             } else {
-                None
+                hands_free_status()
             };
             if let Some(status) = status {
                 menu.push(TrayItem::action("status", status).enabled(false));
@@ -242,6 +244,24 @@ mod tray {
         status: &DesktopUpdateStatus,
     ) -> Option<crate::desktop::host::DesktopAction> {
         crate::updater::offer(status).map(|offer| offer.action)
+    }
+
+    fn hands_free_tooltip() -> Option<&'static str> {
+        use crate::dictation::hands_free::Visual;
+        match crate::dictation::hands_free::visual() {
+            Visual::Listening => Some(tr("Hex Dictation: hands-free listening")),
+            Visual::Armed => Some(tr("Hex Dictation: hands-free armed")),
+            Visual::Off => None,
+        }
+    }
+
+    fn hands_free_status() -> Option<&'static str> {
+        use crate::dictation::hands_free::Visual;
+        match crate::dictation::hands_free::visual() {
+            Visual::Listening => Some(tr("Hands-free listening")),
+            Visual::Armed => Some(tr("Hands-free armed")),
+            Visual::Off => None,
+        }
     }
 }
 

@@ -948,6 +948,31 @@ pub(super) const KEYS: &[Key] = &[
          letters; \"stop dictation\" by default",
     ),
     key(
+        "labs.hands_free",
+        Kind::Bool,
+        "Labs: on Windows, leave the microphone open and paste a phrase after the wake word. \
+         Ctrl+Shift+H arms and disarms it; Esc disarms it. Off by default",
+    ),
+    key(
+        "labs.hands_free_wake_word",
+        Kind::Text,
+        "Labs: the words a hands-free phrase must start with, \"speak\" by default. Empty hears \
+         every phrase. At most 40 characters",
+    ),
+    key(
+        "labs.hands_free_press_enter",
+        Kind::Bool,
+        "Labs: press Enter after a hands-free paste. On by default",
+    ),
+    key(
+        "labs.hands_free_silence_ms",
+        Kind::Integer {
+            min: 200,
+            max: 3000,
+        },
+        "Labs: milliseconds of silence that end a hands-free phrase, 700 by default",
+    ),
+    key(
         "labs.signature",
         Kind::Bool,
         "Labs: every normal dictation is signed with labs.signature_text on its own line at \

@@ -8,6 +8,7 @@
 
 mod clipboard_phrase;
 mod group;
+mod hands_free;
 #[cfg(target_os = "macos")]
 mod hud_height;
 #[cfg(all(target_os = "macos", hex_capture))]
@@ -208,6 +209,8 @@ pub(super) struct Store {
     pub(super) stop_phrase: TextEdit,
     /// Whether `stop_phrase` started from the saved phrase.
     pub(super) stop_phrase_synced: bool,
+    pub(super) hands_free_wake: TextEdit,
+    pub(super) hands_free_wake_synced: bool,
     /// Labs › Signature's line while it's on: a draft, so invalid text stays
     /// in its field instead of replacing the saved signature.
     pub(super) signature: TextEdit,
@@ -232,6 +235,7 @@ pub(super) struct Store {
 pub(super) struct LabDrafts {
     phrase: bool,
     stop_phrase: bool,
+    hands_free_wake: bool,
     signature: bool,
     clipboard_phrase: bool,
 }
@@ -397,6 +401,7 @@ impl Store {
     pub(super) fn project(&self, settings: &mut crate::app_settings::AppSettings) {
         self.project_phrase(settings);
         self.project_stop_phrase(settings);
+        hands_free::project(self, settings);
         self.project_signature(settings);
         self.project_clipboard_phrase(settings);
     }
@@ -406,6 +411,7 @@ impl Store {
         LabDrafts {
             phrase: self.phrase_dirty(settings),
             stop_phrase: self.stop_phrase_dirty(settings),
+            hands_free_wake: hands_free::dirty(self, settings),
             signature: self.signature_dirty(settings),
             clipboard_phrase: self.clipboard_phrase_dirty(settings),
         }
@@ -422,6 +428,7 @@ impl Store {
         let LabDrafts {
             phrase,
             stop_phrase,
+            hands_free_wake,
             signature,
             clipboard_phrase,
         } = drafts;
@@ -430,6 +437,7 @@ impl Store {
         } else if !phrase && after.voice_prompt_phrase != before.voice_prompt_phrase {
             self.rebase_phrase(&before.voice_prompt_phrase, &after.voice_prompt_phrase);
         }
+        hands_free::follow(self, before, after, hands_free_wake);
         if after.stop_phrase != before.stop_phrase {
             self.sync_stop_phrase(&after.stop_phrase_text);
         } else if !stop_phrase && after.stop_phrase_text != before.stop_phrase_text {
@@ -459,6 +467,11 @@ impl Store {
     ) {
         self.rebase_phrase(&before.voice_prompt_phrase, &after.voice_prompt_phrase);
         self.rebase_stop_phrase(&before.stop_phrase_text, &after.stop_phrase_text);
+        hands_free::rebase(
+            self,
+            &before.hands_free_wake_word,
+            &after.hands_free_wake_word,
+        );
         self.rebase_signature(&before.signature_text, &after.signature_text);
         self.rebase_clipboard_phrase(&before.clipboard_phrase_text, &after.clipboard_phrase_text);
     }
@@ -530,6 +543,7 @@ fn open(ui: &mut Ui, tx: &mut Tx) {
         .sync_phrase(&ui.settings.labs.voice_prompt_phrase);
     ui.lab_store
         .sync_stop_phrase(&ui.settings.labs.stop_phrase_text);
+    hands_free::sync(&mut ui.lab_store, &ui.settings.labs.hands_free_wake_word);
     ui.lab_store
         .sync_signature(&ui.settings.labs.signature_text);
     ui.lab_store
@@ -662,6 +676,7 @@ fn rows(ui: &Ui) -> Vec<Row> {
     rows.push(row(Feature::FasterLiveText, None));
     rows.push(row(Feature::FailureNotices, None));
     rows.push(row(Feature::StopPhrase, None));
+    hands_free::push_card(&mut rows, caps.os, row(Feature::HandsFree, None));
     rows.push(row(Feature::ConfirmLongCancels, None));
     if caps.os == super::platform::Os::Linux && ui.platform.wayland {
         let live_typing = row(Feature::LiveTyping, Some(&KEYBOARD));
@@ -1182,6 +1197,7 @@ fn row_key(lab: Lab) -> &'static str {
         Feature::AirPodsDirectCapture => "lab-airpods-direct-capture",
         Feature::AirpodsStereo => "lab-airpods-stereo",
         Feature::MeetingLifecycleEvents => "lab-meeting-lifecycle-events",
+        Feature::HandsFree => "lab-hands-free",
     }
 }
 
@@ -1233,6 +1249,7 @@ fn flip(ui: &mut Ui, lab: Lab) {
             let saved = ui.settings.labs.stop_phrase_text.clone();
             ui.lab_store.sync_stop_phrase(&saved);
         }
+        Feature::HandsFree => hands_free::sync_field(ui),
         // Its line field starts at the saved signature, and an invalid draft
         // leaves with its lab.
         Feature::Signature => {
@@ -1321,6 +1338,7 @@ fn extras(ui: &Ui, p: Paint, entry: &Row, layer: &mut Vec<El>) -> Option<El> {
         ),
         Lab::Feature(Feature::VoicePrompt) => Some(voice_prompt::body(ui, p)),
         Lab::Feature(Feature::StopPhrase) => Some(stop_phrase::body(ui, p)),
+        Lab::Feature(Feature::HandsFree) => Some(hands_free::body(ui, p)),
         Lab::Feature(Feature::Signature) => Some(signature::body(ui, p)),
         Lab::Feature(Feature::ClipboardPhrase) => Some(clipboard_phrase::body(ui, p)),
         #[cfg(target_os = "macos")]

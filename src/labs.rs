@@ -382,6 +382,7 @@ pub(crate) fn apply(settings: &LabsSettings) {
         store_all(settings);
         LOADED.store(true, Ordering::Release);
     }
+    crate::dictation::hands_free::publish(settings, feature_on(Feature::HandsFree));
     // Labs › Pause from menu bar: turning it off resumes at once, without
     // waiting for the menu to refresh; the menu row hides itself there.
     crate::shortcut_pause::reconcile(pause_menu());

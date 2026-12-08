@@ -25,6 +25,7 @@ use crate::windows::input::{HotkeyAction, WindowsHotkeyMonitor};
 use crate::windows::paste::WindowsPaster;
 
 mod finish;
+mod hands_free;
 mod output;
 mod phase;
 mod shortcuts;
@@ -82,6 +83,9 @@ struct Job {
     /// The window in front when the capture started, where a paste returns
     /// when the desktop or a taskbar is in front instead.
     return_to: Option<crate::windows::paste::CaptureWindow>,
+    /// Labs › Hands-free: strip this wake word, then paste and maybe press
+    /// Enter. None for an ordinary capture.
+    hands_free: Option<crate::dictation::hands_free::Paste>,
 }
 
 enum OutputJob {
@@ -107,6 +111,9 @@ struct JobResult {
     /// The text went to the clipboard instead of into a window: the shell was
     /// in front, or Labs › Copy dictation only is on.
     copied: bool,
+    /// Labs › Hands-free keeps the armed overlay up, so this job is not
+    /// announced to it.
+    skip_hud: bool,
 }
 
 pub struct WindowsDictationConfig {
@@ -332,6 +339,9 @@ pub fn run(
     let worker_paste_with_shift = paste_with_shift.clone();
     let worker_activity = hotkey.activity.clone();
     let capture_modes = mode_runtime.clone();
+    // The output worker takes its own handle. The listener still reads the
+    // runtime for hands-free, which decides whether a phrase reads the page.
+    let worker_modes = mode_runtime.clone();
     let worker = thread::Builder::new()
         .name("windows-dictation-output".into())
         .spawn(move || {
@@ -343,7 +353,7 @@ pub fn run(
                         &mut paster,
                         history.as_ref(),
                         &last_dictation,
-                        &mode_runtime,
+                        &worker_modes,
                         transformations.as_ref(),
                     ),
                     OutputJob::PasteLast => process_paste_last(&mut paster, &last_dictation),
@@ -377,12 +387,16 @@ pub fn run(
         device_label, hotkey_label
     );
 
+    // Labs › Hands-free: armed listening keeps the microphone, and its hotkey
+    // arrives on this thread through the command channel.
+    let mut hands = hands_free::Session::start();
     // Labs › Keep mic open after dictating: the one release check the pass and
     // its event sites share, so a press handled in the same pass still sees a
     // closed microphone at once when the lab is off.
     macro_rules! release_microphone {
         () => {
             if release_while_idle
+                && !hands.wants_microphone()
                 && input.is_active()
                 && linger.may_close(
                     Instant::now(),
@@ -872,7 +886,9 @@ pub fn run(
             pending = pending.saturating_sub(1);
             let job_id = job_ids.pop_front();
             let nothing = result.result.is_ok() && result.text.as_deref() == Some("");
-            if let (Some(indicator), Some(job_id)) = (&indicator, job_id) {
+            if !result.skip_hud
+                && let (Some(indicator), Some(job_id)) = (&indicator, job_id)
+            {
                 // Repaste ids were never announced; a failed Paste last gets no notice.
                 let failure = (result.kind != OutputKind::Repaste)
                     .then(|| result.result.as_ref().err().cloned())
@@ -897,7 +913,9 @@ pub fn run(
                 Ok(()) if nothing => events.discarded_voice_prompt()?,
                 Ok(()) => {
                     let text = result.text.unwrap_or_default();
-                    if !matches!(result.kind, OutputKind::Repaste) {
+                    // Hands-free leaves the microphone open, so the done tone
+                    // would be heard as another phrase.
+                    if !matches!(result.kind, OutputKind::Repaste) && !result.skip_hud {
                         crate::feedback::play(crate::feedback::Tone::DictationDone);
                     }
                     match result.kind {
@@ -933,6 +951,24 @@ pub fn run(
                 Err(error) => fail(&events, error)?,
             }
             emit_current_state(&mut events, phase.is_recording(), pending, &device_label)?;
+            hands.on_job(
+                result.skip_hud,
+                &mut hands_free::Host {
+                    engine: engine.as_ref(),
+                    jobs: &jobs,
+                    events: &mut events,
+                    pending: &mut pending,
+                    next_job_id: &mut next_job_id,
+                    job_ids: &mut job_ids,
+                    mode_runtime: &mode_runtime,
+                    indicator: indicator.as_ref(),
+                },
+            )?;
+        }
+
+        hands.poll(phase.is_active() || service.is_active(), indicator.as_ref());
+        if hands.wants_microphone() && !input.is_active() {
+            input.request_open();
         }
 
         // The released microphone closes once nothing records, no client
@@ -947,8 +983,11 @@ pub fn run(
             pending,
             input.is_recovering(),
         ));
-        let idle =
-            phase.is_idle() && !service.is_active() && pending == 0 && !timeline.wants_audio();
+        let idle = phase.is_idle()
+            && !service.is_active()
+            && pending == 0
+            && !timeline.wants_audio()
+            && !hands.wants_microphone();
         // A released microphone delivers nothing: wait for the next shortcut
         // event, which is taken at once, instead of sleeping 5 ms at a time.
         if idle && !input.is_active() {
@@ -969,7 +1008,10 @@ pub fn run(
                 UPDATE_INTERVAL
             },
             crate::audio::capture_idle(
-                phase.is_recording() || service_recording || timeline.wants_audio(),
+                phase.is_recording()
+                    || service_recording
+                    || timeline.wants_audio()
+                    || hands.armed(),
                 phase.is_pending() || service.is_starting(),
                 phase.is_finishing(),
             ),
@@ -981,6 +1023,21 @@ pub fn run(
                 captured_through = chunk_captured_through;
                 crate::audio::input_level::record(&samples);
                 timeline.feed(&samples, input.sample_rate(), captured_through);
+                hands.on_audio(
+                    &samples,
+                    input.sample_rate(),
+                    phase.is_active() || service.is_active(),
+                    &mut hands_free::Host {
+                        engine: engine.as_ref(),
+                        jobs: &jobs,
+                        events: &mut events,
+                        pending: &mut pending,
+                        next_job_id: &mut next_job_id,
+                        job_ids: &mut job_ids,
+                        mode_runtime: &mode_runtime,
+                        indicator: indicator.as_ref(),
+                    },
+                )?;
                 let first_chunk = !audio_ready;
                 if first_chunk {
                     // A reopened or newly opened stream keeps its own timeline.
