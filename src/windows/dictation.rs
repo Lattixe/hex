@@ -339,6 +339,9 @@ pub fn run(
     let worker_paste_with_shift = paste_with_shift.clone();
     let worker_activity = hotkey.activity.clone();
     let capture_modes = mode_runtime.clone();
+    // The output worker takes its own handle. The listener still reads the
+    // runtime for hands-free, which decides whether a phrase reads the page.
+    let worker_modes = mode_runtime.clone();
     let worker = thread::Builder::new()
         .name("windows-dictation-output".into())
         .spawn(move || {
@@ -350,7 +353,7 @@ pub fn run(
                         &mut paster,
                         history.as_ref(),
                         &last_dictation,
-                        &mode_runtime,
+                        &worker_modes,
                         transformations.as_ref(),
                     ),
                     OutputJob::PasteLast => process_paste_last(&mut paster, &last_dictation),
