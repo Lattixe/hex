@@ -66,6 +66,7 @@ pub(super) fn submit_capture(
                 by_shortcut,
                 stop_phrase,
                 return_to,
+                hands_free: None,
             }));
             match jobs.try_send(job) {
                 Ok(()) => {

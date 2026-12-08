@@ -100,7 +100,21 @@ pub(super) fn process_dictation_job(
     context.transcription_model = transcription_model;
     let mut copied = false;
     let mut stop_phrase_only = false;
+    let mut skip_hud = false;
     let result = transcription.and_then(|raw_text| {
+        let raw_text = if let Some(spec) = job.hands_free.clone() {
+            skip_hud = true;
+            match crate::dictation::hands_free::phrase_after_wake(&raw_text, &spec.wake_word) {
+                crate::dictation::hands_free::WakeMatch::Phrase(text) => text,
+                crate::dictation::hands_free::WakeMatch::Ignore
+                | crate::dictation::hands_free::WakeMatch::Empty => {
+                    stop_phrase_only = true;
+                    return Ok(String::new());
+                }
+            }
+        } else {
+            raw_text
+        };
         let raw_text = match prepare_transcript(raw_text, job.stop_phrase.as_deref(), target) {
             PreparedTranscript::StopPhraseOnly => {
                 stop_phrase_only = true;
@@ -142,6 +156,7 @@ pub(super) fn process_dictation_job(
             total_started: started,
             recording: job.recording.take(),
             allow_yolo: job.by_shortcut,
+            hands_free_send: job.hands_free.as_ref().map(|spec| spec.press_enter),
         };
         let mut adapter = WindowsOutputAdapter {
             paster,
@@ -182,6 +197,7 @@ pub(super) fn process_dictation_job(
     };
     done.stop_phrase_only = stop_phrase_only;
     done.copied = copied;
+    done.skip_hud = skip_hud;
     done
 }
 
@@ -222,6 +238,7 @@ fn job_result(kind: OutputKind, result: Result<String, String>, latency_ms: u32)
             result: Ok(()),
             stop_phrase_only: false,
             copied: false,
+            skip_hud: false,
         },
         Err(error) => JobResult {
             kind,
@@ -230,6 +247,7 @@ fn job_result(kind: OutputKind, result: Result<String, String>, latency_ms: u32)
             result: Err(error),
             stop_phrase_only: false,
             copied: false,
+            skip_hud: false,
         },
     }
 }

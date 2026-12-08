@@ -413,6 +413,7 @@ fn run_runtime(
     let mut tray_view = None;
     let mut tray_meetings = None;
     let mut tray_dictation_audio = None;
+    let mut tray_hands_free = None;
     indicator.set_position(settings.indicator_position);
     let mut host = WindowsDesktopHost::new(
         event_path,
@@ -491,14 +492,17 @@ fn run_runtime(
         } else {
             None
         };
+        let hands_free = crate::dictation::hands_free::visual();
         if let Some(tray) = tray
             && (changed
                 || tray_view.is_none()
                 || tray_meetings != meetings
-                || tray_dictation_audio != dictation_audio)
+                || tray_dictation_audio != dictation_audio
+                || tray_hands_free != Some(hands_free))
         {
             tray_meetings = meetings;
             tray_dictation_audio = dictation_audio;
+            tray_hands_free = Some(hands_free);
             let view = tray_view_for(&published, dictation_audio);
             if tray_view.as_ref() != Some(&view) {
                 tray.set_tooltip(view.tooltip());

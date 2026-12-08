@@ -330,6 +330,9 @@ impl Feature {
             Self::MeetingLifecycleEvents => {
                 "For apps using Hex's local API: hex status and /control also name a transcribing meeting by its id (a recording or stopping one is always named), and GET /meetings/events?events=lifecycle also sends meeting.starting, meeting.started, meeting.stopping, meeting.transcribing, meeting.discarded, and meeting.failed beside meeting.finished. Only ids leave Hex, never a title, path, transcript, error, or audio. Off, status and the events stream are as before"
             }
+            Self::HandsFree => {
+                "On Windows, leave the microphone open and arm it with Ctrl+Shift+H. After the wake word (\"speak\" by default; empty hears every phrase), Hex transcribes the rest, pastes it into the focused window, and can press Enter. About 700 ms of silence ends the phrase. Esc disarms. Off, dictation stays push-to-talk (Windows)"
+            }
         }
     }
 }

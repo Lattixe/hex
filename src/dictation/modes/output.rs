@@ -291,6 +291,10 @@ pub(crate) struct DeliveryInput {
     /// Whether this capture was started by a shortcut and is therefore
     /// eligible for Labs › YOLO mode.
     pub(crate) allow_yolo: bool,
+    /// Labs › Hands-free. `Some` pastes into the focused window and presses
+    /// Enter when the bool is true, including while Copy dictation only is
+    /// on. `None` keeps the ordinary plan.
+    pub(crate) hands_free_send: Option<bool>,
 }
 
 /// Outcome of running the shared delivery policy.
@@ -373,7 +377,13 @@ pub(crate) fn deliver_with_flags(
     let sends = input.allow_yolo
         && input.target.may_yolo_send()
         && yolo_sends(input.application.as_deref(), input.bundle_name.as_deref());
-    let plan = InsertPlan::decide(input.target, sends, copy_only_lab, signed);
+    let plan = match input.hands_free_send {
+        Some(send) if input.target.inserts() => Some(InsertPlan::Paste {
+            send,
+            standalone: true,
+        }),
+        _ => InsertPlan::decide(input.target, sends, copy_only_lab, signed),
+    };
 
     let inserted = match plan {
         None => {
@@ -507,6 +517,7 @@ mod tests {
             total_started: Instant::now(),
             recording: None,
             allow_yolo: true,
+            hands_free_send: None,
         }
     }
 
@@ -544,6 +555,52 @@ mod tests {
         assert_eq!(
             OutputTarget::from_flavour(DictationFlavour::TerminalPaste, false),
             OutputTarget::Paste
+        );
+    }
+
+    #[test]
+    fn hands_free_pastes_and_can_press_enter_while_copy_only_is_on() {
+        let mut adapter = MockAdapter::default();
+        let mut sending = input(OutputTarget::Paste, "bank");
+        sending.hands_free_send = Some(true);
+        deliver_with_flags(
+            sending,
+            None,
+            &mut adapter,
+            None,
+            "",
+            false,
+            true,
+            |_, _| false,
+        )
+        .unwrap();
+        assert_eq!(
+            adapter.calls,
+            vec![(
+                "bank".into(),
+                InsertPlan::Paste {
+                    send: true,
+                    standalone: true,
+                }
+            )]
+        );
+
+        let mut adapter = MockAdapter::default();
+        let mut quiet = input(OutputTarget::Paste, "bank");
+        quiet.hands_free_send = Some(false);
+        deliver_with_flags(quiet, None, &mut adapter, None, "", false, true, |_, _| {
+            true
+        })
+        .unwrap();
+        assert_eq!(
+            adapter.calls,
+            vec![(
+                "bank".into(),
+                InsertPlan::Paste {
+                    send: false,
+                    standalone: true,
+                }
+            )]
         );
     }
 

@@ -176,6 +176,7 @@ impl DictationOutput {
             total_started: started,
             recording,
             allow_yolo: by_shortcut,
+            hands_free_send: None,
         };
         let mut adapter = LinuxOutputAdapter {
             typing,
